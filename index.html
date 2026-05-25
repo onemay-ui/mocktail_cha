@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小小調酒師 Little Bartender Challenge</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Lexend', 'Noto Sans TC', sans-serif;
+            background: radial-gradient(circle, #1e1b4b 0%, #0f172a 100%);
+            overscroll-behavior: contain;
+        }
+
+        /* Glassmorphism utility */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Interactive active states */
+        .active-scale:active {
+            transform: scale(0.95);
+        }
+
+        /* Drag and Drop styles */
+        .sortable-item {
+            touch-action: none;
+            user-select: none;
+        }
+        
+        .sortable-placeholder {
+            border: 2px dashed #6366f1;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 0.75rem;
+        }
+
+        /* Animations */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+        .animate-float {
+            animation: float 4s ease-in-out infinite;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: rotate(0deg) translate(0, 0); }
+            10%, 30%, 50%, 70%, 90% { transform: rotate(-8deg) translate(-2px, 2px); }
+            20%, 40%, 60%, 80% { transform: rotate(8deg) translate(2px, -2px); }
+        }
+        .animate-shake {
+            animation: shake 0.6s ease-in-out;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden antialiased select-none">
+
+    <!-- Web Audio API Synthesizer (No external asset dependency) -->
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const dest = audioCtx.destination;
+            
+            if (type === 'success') {
+                // Success chime
+                const now = audioCtx.currentTime;
+                const osc1 = audioCtx.createOscillator();
+                const osc2 = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc1.type = 'triangle';
+                osc2.type = 'sine';
+                
+                osc1.frequency.setValueAtTime(523.25, now); // C5
+                osc1.frequency.setValueAtTime(659.25, now + 0.1); // E5
+                osc1.frequency.setValueAtTime(783.99, now + 0.2); // G5
+                osc1.frequency.setValueAtTime(1046.50, now + 0.3); // C6
+                
+                osc2.frequency.setValueAtTime(523.25 * 1.01, now);
+                osc2.frequency.setValueAtTime(659.25 * 1.01, now + 0.1);
+                
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                
+                osc1.connect(gain);
+                osc2.connect(gain);
+                gain.connect(dest);
+                
+                osc1.start(now);
+                osc2.start(now);
+                osc1.stop(now + 0.6);
+                osc2.stop(now + 0.6);
+            } 
+            else if (type === 'fail') {
+                // Failure buzz
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(80, now + 0.3);
+                
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                
+                osc.connect(gain);
+                gain.connect(dest);
+                
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+            else if (type === 'tap') {
+                // Subtle UI click
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(150, now + 0.08);
+                
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+                
+                osc.connect(gain);
+                gain.connect(dest);
+                
+                osc.start(now);
+                osc.stop(now + 0.08);
+            }
+            else if (type === 'shake') {
+                // Shaker sound effect (White noise bursts)
+                const bufferSize = audioCtx.sampleRate * 0.4;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(2500, audioCtx.currentTime);
+                filter.Q.setValueAtTime(1.5, audioCtx.currentTime);
+                
+                const gain = audioCtx.createGain();
+                const now = audioCtx.currentTime;
+                
+                // Pulsing volume envelope to simulate shaker back and forth
+                gain.gain.setValueAtTime(0.0, now);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.05);
+                gain.gain.linearRampToValueAtTime(0.02, now + 0.15);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.25);
+                gain.gain.linearRampToValueAtTime(0.00, now + 0.4);
+                
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(dest);
+                
+                noise.start(now);
+                noise.stop(now + 0.4);
+            }
+            else if (type === 'pour') {
+                // Pouring/liquid bubbling sound effect
+                const now = audioCtx.currentTime;
+                const duration = 0.8;
+                
+                // Noise element for liquid turbulence
+                const bufferSize = audioCtx.sampleRate * duration;
+                const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                
+                const noiseFilter = audioCtx.createBiquadFilter();
+                noiseFilter.type = 'lowpass';
+                noiseFilter.frequency.setValueAtTime(600, now);
+                noiseFilter.frequency.exponentialRampToValueAtTime(1200, now + duration);
+                
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.03, now);
+                noiseGain.gain.linearRampToValueAtTime(0.0, now + duration);
+                
+                // Sine oscillator for periodic glugging/bubbles
+                const osc = audioCtx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, now);
+                // Pitch rises slightly as cup fills
+                osc.frequency.linearRampToValueAtTime(280, now + duration);
+                
+                const oscGain = audioCtx.createGain();
+                oscGain.gain.setValueAtTime(0.04, now);
+                oscGain.gain.linearRampToValueAtTime(0.0, now + duration);
+                
+                noise.connect(noiseFilter);
+                noiseFilter.connect(noiseGain);
+                noiseGain.connect(dest);
+                
+                osc.connect(oscGain);
+                oscGain.connect(dest);
+                
+                noise.start(now);
+                osc.start(now);
+                noise.stop(now + duration);
+                osc.stop(now + duration);
+            }
+        }
+    </script>
+
+    <!-- App Main Container -->
+    <div class="flex-grow w-full max-w-md mx-auto flex flex-col justify-between p-4 relative z-10 min-h-[92vh]">
+        
+        <!-- Header / Status Bar -->
+        <header id="game-header" class="hidden flex justify-between items-center mb-4 glass-panel px-4 py-2.5 rounded-2xl shadow-lg border border-indigo-500/20">
+            <div class="flex items-center space-x-2">
+                <div class="bg-indigo-500/20 p-1.5 rounded-lg border border-indigo-500/30">
+                    <i data-lucide="user" class="w-4 h-4 text-indigo-400"></i>
+                </div>
+                <div>
+                    <span id="player-display-name" class="block text-xs text-indigo-300 font-medium">學生姓名</span>
+                    <span id="player-name-val" class="text-sm font-bold tracking-wide text-white">Guest</span>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-5">
+                <!-- Score Block -->
+                <div class="text-right">
+                    <span class="block text-xs text-emerald-400 font-medium tracking-wider">SCORE</span>
+                    <span id="score-val" class="text-lg font-black text-white tracking-widest">000</span>
+                </div>
+                <!-- Progress Block -->
+                <div class="text-right">
+                    <span class="block text-xs text-indigo-300 font-medium">PROGRESS</span>
+                    <span id="progress-val" class="text-sm font-bold text-white">1/10</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dynamic Game Screens Container -->
+        <main class="flex-grow flex flex-col justify-center my-auto">
+
+            <!-- SCREEN 1: Name Registry & Welcome Screen -->
+            <section id="screen-welcome" class="space-y-6 w-full py-6">
+                <!-- Mascot & Title -->
+                <div class="text-center space-y-3">
+                    <div class="relative w-28 h-28 mx-auto animate-float flex items-center justify-center bg-indigo-500/10 rounded-full border border-indigo-500/20 shadow-inner">
+                        <svg class="w-20 h-20 text-indigo-400 drop-shadow-[0_0_15px_rgba(99,102,241,0.5)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            <path d="M6 3h12a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" />
+                            <path d="M12 6v12M8 18h8" />
+                        </svg>
+                    </div>
+                    <div>
+                        <span class="text-indigo-400 text-xs font-bold tracking-[0.2em] uppercase">Mocktail Lab Game</span>
+                        <h1 class="text-3xl font-black text-white tracking-wider mt-1 drop-shadow-md">小小調酒師</h1>
+                        <p class="text-slate-400 text-xs px-6 mt-1.5 leading-relaxed">專為餐飲技術科設計！聽懂英文配方，動手做出完美的無酒精調飲。</p>
+                    </div>
+                </div>
+
+                <!-- Input Registration Card -->
+                <div class="glass-panel p-5 rounded-3xl border border-indigo-500/20 shadow-xl space-y-4">
+                    <div class="space-y-2">
+                        <label for="input-username" class="block text-xs font-bold text-indigo-300 tracking-wider">請輸入你的班級與姓名：</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i data-lucide="user-plus" class="w-5 h-5 text-indigo-400"></i>
+                            </span>
+                            <input type="text" id="input-username" placeholder="例如：餐一甲 王小明" 
+                                class="w-full pl-11 pr-4 py-3 bg-slate-900/60 border border-slate-700 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-semibold text-sm">
+                        </div>
+                    </div>
+
+                    <button id="btn-start" onclick="startGame()" class="w-full py-4 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-extrabold text-base rounded-2xl shadow-lg shadow-indigo-500/30 transition-all duration-200 active-scale flex items-center justify-center space-x-2">
+                        <span>開啟吧檯，開始挑戰！</span>
+                        <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+                    </button>
+                </div>
+            </section>
+
+            <!-- SCREEN 2: Stage Introduction (Recipe preview) -->
+            <section id="screen-preview" class="hidden space-y-5 py-4">
+                <div class="text-center">
+                    <span id="preview-stage-num" class="text-xs font-black text-indigo-400 tracking-widest uppercase bg-indigo-500/10 px-3 py-1.5 rounded-full border border-indigo-500/20">MOCKTAIL #1</span>
+                    <h2 id="preview-cocktail-name" class="text-2xl font-black text-white mt-3 tracking-wide">Virgin Mojito</h2>
+                    <p id="preview-cocktail-zh" class="text-sm text-slate-400">純真莫希托</p>
+                </div>
+
+                <!-- Card for recipe info -->
+                <div class="glass-panel p-5 rounded-3xl border border-slate-700/50 space-y-4 shadow-xl">
+                    <div class="flex items-center space-x-3 pb-3 border-b border-slate-800">
+                        <span class="p-2 bg-indigo-500/10 rounded-xl border border-indigo-500/20">
+                            <i data-lucide="sparkles" class="w-5 h-5 text-indigo-400"></i>
+                        </span>
+                        <div>
+                            <h3 class="text-xs font-black text-indigo-300 tracking-wider">配方介紹</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">點擊各單字可以聽真人(語音)英文發音喔！</p>
+                        </div>
+                    </div>
+
+                    <!-- Ingredients preview list -->
+                    <div class="space-y-2.5">
+                        <span class="block text-xs font-bold text-slate-400 tracking-wider">材料清單 (Ingredients)</span>
+                        <div id="preview-ingredients-list" class="grid grid-cols-2 gap-2">
+                            <!-- Dynamic rendering -->
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="startListeningTest()" class="w-full py-4 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-extrabold rounded-2xl shadow-lg transition-all active-scale flex items-center justify-center space-x-2">
+                    <span>進入第一關：材料聽力配對</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                </button>
+            </section>
+
+            <!-- SCREEN 3: Stage 1 - Listening Test -->
+            <section id="screen-listening" class="hidden space-y-4 py-4">
+                <div class="text-center mb-1">
+                    <span class="text-xs font-bold text-emerald-400 tracking-widest uppercase bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">第一關：材料配對</span>
+                    <h2 class="text-lg font-bold text-white mt-2">請點擊喇叭，選出你聽到的正確材料！</h2>
+                </div>
+
+                <!-- Listening Audio Player Card -->
+                <div class="glass-panel p-5 rounded-3xl border border-slate-700/50 text-center space-y-4 shadow-xl relative overflow-hidden">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 to-emerald-500"></div>
+                    
+                    <div class="py-2">
+                        <p class="text-xs text-indigo-300 font-bold tracking-widest uppercase">點選聆聽發音</p>
+                    </div>
+
+                    <div class="flex justify-center space-x-3">
+                        <button onclick="speakCurrentTargetIngredient()" class="w-20 h-20 bg-gradient-to-br from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 rounded-full flex items-center justify-center active-scale shadow-lg shadow-indigo-500/20 group border border-indigo-400/20">
+                            <i data-lucide="volume-2" class="w-9 h-9 text-white group-hover:scale-110 transition-transform"></i>
+                        </button>
+                    </div>
+                    
+                    <p class="text-xs text-slate-400 leading-relaxed">反覆聆聽英文發音，並從下方選出正確的中英文材料！<br><span id="listen-counter" class="text-indigo-400 font-semibold">(進度：1 / 3)</span></p>
+                </div>
+
+                <!-- Option selection layout -->
+                <div class="space-y-2.5" id="listening-options">
+                    <!-- Dynamic rendering 4 options -->
+                </div>
+            </section>
+
+            <!-- SCREEN 4: Stage 2 - Drag & Drop Steps Sort -->
+            <section id="screen-sorting" class="hidden space-y-4 py-3">
+                <div class="text-center mb-1">
+                    <span class="text-xs font-bold text-violet-400 tracking-widest uppercase bg-violet-500/10 px-3 py-1 rounded-full border border-violet-500/20">第二關：調配順序</span>
+                    <h2 class="text-lg font-bold text-white mt-2">請將步驟上下拖曳，排出正確的調酒順序！</h2>
+                </div>
+
+                <!-- Recipe Guide Box -->
+                <div class="glass-panel px-4 py-3 rounded-2xl border border-slate-700/40 text-xs flex justify-between items-center">
+                    <div class="flex items-center space-x-2">
+                        <i data-lucide="info" class="w-4 h-4 text-violet-400 flex-shrink-0"></i>
+                        <span class="text-slate-300 font-medium">提示：仔細看步驟中的關鍵動作</span>
+                    </div>
+                    <button onclick="speakRecipeStepsDemo()" class="text-[10px] bg-slate-800 text-violet-300 font-bold px-2 py-1 rounded-md border border-slate-700 active-scale flex items-center space-x-1">
+                        <i data-lucide="play" class="w-3 h-3"></i>
+                        <span>聽示範音</span>
+                    </button>
+                </div>
+
+                <!-- Steps List Container (Drag-and-Drop) -->
+                <div id="steps-sortable-list" class="space-y-2.5 py-1 min-h-[280px]">
+                    <!-- Dynamic sortable steps elements -->
+                </div>
+
+                <!-- Shake Button / Action Confirmation -->
+                <button onclick="submitStepsOrdering()" class="w-full py-4 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold rounded-2xl shadow-lg transition-all active-scale flex items-center justify-center space-x-2 border border-violet-400/20">
+                    <i data-lucide="blend" class="w-5 h-5"></i>
+                    <span>開始調配！(確認順序)</span>
+                </button>
+            </section>
+
+            <!-- SCREEN 5: Animation Shaking / Pouring Interstitial -->
+            <section id="screen-animation" class="hidden text-center space-y-6 py-12">
+                <div class="relative w-32 h-32 mx-auto flex items-center justify-center">
+                    <!-- Shaker graphic -->
+                    <div id="animation-cup" class="w-24 h-24 text-indigo-400 flex items-center justify-center bg-indigo-500/10 rounded-full border-2 border-indigo-400/30">
+                        <i data-lucide="milk" class="w-16 h-16 text-indigo-400 animate-pulse"></i>
+                    </div>
+                </div>
+                <div>
+                    <h3 id="animation-title" class="text-xl font-bold text-white tracking-wider">正在調配飲料中...</h3>
+                    <p id="animation-sub" class="text-sm text-slate-400 mt-2">請稍候，調酒師正在施展魔法！</p>
+                </div>
+            </section>
+
+            <!-- SCREEN 6: Game Complete & Leaderboard/Result -->
+            <section id="screen-gameover" class="hidden space-y-6 py-4">
+                <div class="text-center space-y-2">
+                    <div class="w-20 h-20 bg-emerald-500/10 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto text-emerald-400 shadow-lg animate-bounce">
+                        <i data-lucide="trophy" class="w-10 h-10"></i>
+                    </div>
+                    <h2 class="text-3xl font-black text-white tracking-wide">挑戰成功！</h2>
+                    <p class="text-sm text-slate-400 px-6">恭喜你完成了所有無酒精調酒師技能檢定！</p>
+                </div>
+
+                <!-- Score Certificate Card -->
+                <div class="glass-panel p-5 rounded-3xl border border-emerald-500/20 space-y-4 shadow-2xl relative overflow-hidden">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+                    
+                    <div class="text-center space-y-1">
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">FINAL SCORE</span>
+                        <div id="final-score-val" class="text-5xl font-black text-emerald-400 tracking-wider">000</div>
+                    </div>
+
+                    <!-- Details of player -->
+                    <div class="bg-slate-900/40 p-3.5 rounded-2xl border border-slate-800 space-y-2 text-sm text-slate-300">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">學生姓名：</span>
+                            <span id="final-player-name" class="font-bold text-white">Guest</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">答對題數：</span>
+                            <span id="final-stats" class="font-bold text-white">10 / 10</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">評級鑑定：</span>
+                            <span id="final-ranking" class="font-bold text-emerald-300">特級調酒大師 ⭐⭐⭐</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Button -->
+                <button onclick="resetGame()" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-extrabold rounded-2xl shadow-lg transition-all active-scale flex items-center justify-center space-x-2">
+                    <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    <span>再次挑戰，刷新紀錄！</span>
+                </button>
+            </section>
+
+        </main>
+
+        <!-- Global Toast Alert (Eliminating window.alert) -->
+        <div id="toast" class="fixed bottom-6 inset-x-4 mx-auto max-w-xs glass-panel py-3 px-4 rounded-2xl border border-indigo-500/30 shadow-xl flex items-center space-x-2.5 transition-all duration-300 opacity-0 pointer-events-none translate-y-4 z-50">
+            <span id="toast-icon-container" class="p-1 rounded-lg">
+                <i id="toast-icon" data-lucide="check-circle" class="w-5 h-5"></i>
+            </span>
+            <span id="toast-msg" class="text-xs font-bold text-slate-200">提示文字</span>
+        </div>
+
+        <!-- Sticky Progress indicator (Tiny bottom indicator dot bar) -->
+        <footer class="mt-4">
+            <div id="progress-dots" class="hidden flex justify-center space-x-1.5 py-2">
+                <!-- Dynamically generated 10 tiny dots -->
+            </div>
+            <div class="text-center text-[10px] text-slate-600 font-medium">
+                © Mocktail Lab. Beverage Service English Learning.
+            </div>
+        </footer>
+
+    </div>
+
+    <!-- Background decorative grids -->
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden opacity-20">
+        <div class="absolute -top-[40%] -left-[30%] w-[100vw] h-[100vw] rounded-full bg-indigo-600/20 blur-[120px]"></div>
+        <div class="absolute -bottom-[30%] -right-[30%] w-[80vw] h-[80vw] rounded-full bg-violet-600/20 blur-[100px]"></div>
+    </div>
+
+    <!-- Application Logic Script -->
+    <script>
+        // Game recipes definitions database (Simplified A1 format matching prompt details)
+        const RECIPES = [
+            {
+                name: "Virgin Mojito",
+                zhName: "純真莫希托",
+                ingredients: [
+                    { en: "Lime", zh: "檸檬" },
+                    { en: "Mint leaves", zh: "薄荷葉" },
+                    { en: "Sugar", zh: "糖" },
+                    { en: "Soda water", zh: "汽水" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Put mint and lime.", zh: "放薄荷與檸檬" },
+                    { text: "Add sugar.", zh: "加糖" },
+                    { text: "Crush them.", zh: "壓碎它們" },
+                    { text: "Add ice.", zh: "加冰塊" },
+                    { text: "Fill with soda water.", zh: "倒滿汽水" }
+                ]
+            },
+            {
+                name: "Shirley Temple",
+                zhName: "雪莉登波",
+                ingredients: [
+                    { en: "Ginger ale", zh: "薑汁汽水" },
+                    { en: "Grenadine", zh: "紅石榴糖漿" },
+                    { en: "Cherry", zh: "櫻桃" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Fill glass with ice.", zh: "杯子加滿冰塊" },
+                    { text: "Pour ginger ale.", zh: "倒薑汁汽水" },
+                    { text: "Add grenadine.", zh: "加紅石榴糖漿" },
+                    { text: "Stir slowly.", zh: "輕輕攪拌" },
+                    { text: "Put a cherry on top.", zh: "放上櫻桃" }
+                ]
+            },
+            {
+                name: "Safe on the Beach",
+                zhName: "安全沙灘",
+                ingredients: [
+                    { en: "Orange juice", zh: "柳橙汁" },
+                    { en: "Cranberry juice", zh: "蔓越莓汁" },
+                    { en: "Peach syrup", zh: "水蜜桃糖漿" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Add ice.", zh: "加冰塊" },
+                    { text: "Pour peach syrup.", zh: "倒水蜜桃糖漿" },
+                    { text: "Add orange juice.", zh: "加柳橙汁" },
+                    { text: "Add cranberry juice.", zh: "加蔓越莓汁" },
+                    { text: "Shake well.", zh: "搖勻" }
+                ]
+            },
+            {
+                name: "Virgin Piña Colada",
+                zhName: "純真鳳梨椰奶",
+                ingredients: [
+                    { en: "Pineapple juice", zh: "鳳梨汁" },
+                    { en: "Coconut milk", zh: "椰奶" },
+                    { en: "Syrup", zh: "糖漿" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Put ice in blender.", zh: "冰塊放進果汁機" },
+                    { text: "Add pineapple juice.", zh: "加鳳梨汁" },
+                    { text: "Add coconut milk.", zh: "加椰奶" },
+                    { text: "Blend until smooth.", zh: "打成冰沙狀" },
+                    { text: "Serve in a tall glass.", zh: "倒入高杯" }
+                ]
+            },
+            {
+                name: "Sunrise Mocktail",
+                zhName: "日出調飲",
+                ingredients: [
+                    { en: "Orange juice", zh: "柳橙汁" },
+                    { en: "Grenadine", zh: "紅石榴糖漿" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Fill glass with ice.", zh: "杯子加滿冰塊" },
+                    { text: "Pour orange juice.", zh: "倒入柳橙汁" },
+                    { text: "Add grenadine slowly.", zh: "慢慢加紅石榴糖漿" },
+                    { text: "Do not stir.", zh: "不要攪拌" },
+                    { text: "Wait for the colors.", zh: "等待漸層色" }
+                ]
+            },
+            {
+                name: "Apple Sparkler",
+                zhName: "蘋果氣泡飲",
+                ingredients: [
+                    { en: "Apple juice", zh: "蘋果汁" },
+                    { en: "Soda water", zh: "汽水" },
+                    { en: "Apple slice", zh: "蘋果片" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Add ice.", zh: "加冰塊" },
+                    { text: "Fill half with apple juice.", zh: "倒入一半蘋果汁" },
+                    { text: "Top with soda water.", zh: "倒滿汽水" },
+                    { text: "Stir it.", zh: "攪拌一下" },
+                    { text: "Garnish with apple.", zh: "用蘋果裝飾" }
+                ]
+            },
+            {
+                name: "Lemonade",
+                zhName: "檸檬水",
+                ingredients: [
+                    { en: "Lemon juice", zh: "檸檬汁" },
+                    { en: "Sugar", zh: "糖" },
+                    { en: "Water", zh: "水" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Pour lemon juice.", zh: "倒檸檬汁" },
+                    { text: "Add sugar.", zh: "加糖" },
+                    { text: "Add water.", zh: "加水" },
+                    { text: "Mix well.", zh: "混合均勻" },
+                    { text: "Add ice.", zh: "加冰塊" }
+                ]
+            },
+            {
+                name: "Blue Lagoon Mocktail",
+                zhName: "藍色珊瑚礁",
+                ingredients: [
+                    { en: "Blue Curacao syrup", zh: "藍柑橘糖漿" },
+                    { en: "Sprite", zh: "雪碧" },
+                    { en: "Lemon slice", zh: "檸檬片" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Add ice.", zh: "加冰塊" },
+                    { text: "Pour blue syrup.", zh: "倒入藍色糖漿" },
+                    { text: "Fill with Sprite.", zh: "倒滿雪碧" },
+                    { text: "Stir gently.", zh: "輕輕攪拌" },
+                    { text: "Add lemon slice.", zh: "放上檸檬片" }
+                ]
+            },
+            {
+                name: "Iced Fruit Tea",
+                zhName: "冰水果茶",
+                ingredients: [
+                    { en: "Black tea", zh: "紅茶" },
+                    { en: "Mixed fruit", zh: "綜合水果" },
+                    { en: "Honey", zh: "蜂蜜" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Put fruit in glass.", zh: "水果放入杯中" },
+                    { text: "Add honey.", zh: "加蜂蜜" },
+                    { text: "Pour cold tea.", zh: "倒入冷紅茶" },
+                    { text: "Add ice.", zh: "加冰塊" },
+                    { text: "Mix with a spoon.", zh: "用湯匙攪拌" }
+                ]
+            },
+            {
+                name: "Cinderella",
+                zhName: "灰姑娘",
+                ingredients: [
+                    { en: "Orange juice", zh: "柳橙汁" },
+                    { en: "Pineapple juice", zh: "鳳梨汁" },
+                    { en: "Lemon juice", zh: "檸檬汁" },
+                    { en: "Ice", zh: "冰塊" }
+                ],
+                steps: [
+                    { text: "Add ice to shaker.", zh: "搖杯加冰塊" },
+                    { text: "Pour all juices.", zh: "倒入所有果汁" },
+                    { text: "Shake hard.", zh: "用力搖晃" },
+                    { text: "Strain into a glass.", zh: "過濾倒入杯中" },
+                    { text: "Enjoy your drink!", zh: "享受你的飲料" }
+                ]
+            }
+        ];
+
+        // All possible distractor ingredients in the game to generate options
+        const ALL_DISTRACTORS = [
+            "Whiskey", "Tonic water", "Milk tea", "Yogurt", "Salt", "Cinnamon", "Grapefruit juice", 
+            "Coconut flakes", "Chocolate sauce", "Rose syrup", "Matcha powder", "Ginger slice", "Ice cream"
+        ];
+
+        // State Machine variables
+        let gameState = {
+            username: "Guest",
+            score: 0,
+            currentRecipeIdx: 0,
+            
+            // Sub-phase inside Stage 1 (Listening): Target is to test 3 random ingredients of current recipe
+            listeningTargets: [], 
+            currentListeningIdx: 0,
+            
+            // Phase tracker
+            currentPhase: 'welcome', // welcome, preview, listening, sorting, animation, gameover
+            
+            // To prevent double click
+            speechSpeaking: false
+        };
+
+        // Text-to-speech voice controller
+        function speakWord(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.85; // slightly slower for better learning
+            utterance.pitch = 1.0;
+            
+            utterance.onstart = () => { gameState.speechSpeaking = true; };
+            utterance.onend = () => { gameState.speechSpeaking = false; };
+            
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Initialize Lucide icons on DOM Load
+        window.addEventListener('load', () => {
+            lucide.createIcons();
+            // Create progress dots indicator in footer
+            const dotsContainer = document.getElementById('progress-dots');
+            dotsContainer.innerHTML = '';
+            for (let i = 0; i < 10; i++) {
+                const dot = document.createElement('div');
+                dot.id = `dot-${i}`;
+                dot.className = `w-2 h-2 rounded-full bg-slate-700 transition-all duration-300`;
+                dotsContainer.appendChild(dot);
+            }
+        });
+
+        // Main UI Switcher
+        function showScreen(screenId) {
+            // Hide all screens
+            document.getElementById('screen-welcome').classList.add('hidden');
+            document.getElementById('screen-preview').classList.add('hidden');
+            document.getElementById('screen-listening').classList.add('hidden');
+            document.getElementById('screen-sorting').classList.add('hidden');
+            document.getElementById('screen-animation').classList.add('hidden');
+            document.getElementById('screen-gameover').classList.add('hidden');
+
+            // Show target
+            document.getElementById(screenId).classList.remove('hidden');
+            
+            // Header display condition
+            const header = document.getElementById('game-header');
+            const dots = document.getElementById('progress-dots');
+            if (screenId === 'screen-welcome' || screenId === 'screen-gameover') {
+                header.classList.add('hidden');
+                dots.classList.add('hidden');
+            } else {
+                header.classList.remove('hidden');
+                dots.classList.remove('hidden');
+                updateHeaderDisplay();
+            }
+        }
+
+        // Update header values
+        function updateHeaderDisplay() {
+            document.getElementById('player-name-val').innerText = gameState.username;
+            document.getElementById('score-val').innerText = String(gameState.score).padStart(3, '0');
+            document.getElementById('progress-val').innerText = `${gameState.currentRecipeIdx + 1}/10`;
+            
+            // Update dots
+            for (let i = 0; i < 10; i++) {
+                const dot = document.getElementById(`dot-${i}`);
+                if (i < gameState.currentRecipeIdx) {
+                    dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]";
+                } else if (i === gameState.currentRecipeIdx) {
+                    dot.className = "w-3 h-3 rounded-full bg-indigo-500 shadow-[0_0_10px_rgba(99,102,241,0.7)] animate-pulse";
+                } else {
+                    dot.className = "w-2 h-2 rounded-full bg-slate-700";
+                }
+            }
+        }
+
+        // Custom Toast System to replace native window.alert
+        function showToast(message, isSuccess = true) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            const iconContainer = document.getElementById('toast-icon-container');
+            const icon = document.getElementById('toast-icon');
+
+            toastMsg.innerText = message;
+            
+            if (isSuccess) {
+                iconContainer.className = "p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+                icon.setAttribute('data-lucide', 'check-circle');
+            } else {
+                iconContainer.className = "p-1.5 rounded-lg bg-rose-500/20 text-rose-400 border border-rose-500/30";
+                icon.setAttribute('data-lucide', 'x-circle');
+            }
+            lucide.createIcons();
+
+            // Slide up & in
+            toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2000);
+        }
+
+        // ACTION: Start Game
+        function startGame() {
+            playSound('tap');
+            const nameInput = document.getElementById('input-username').value.trim();
+            if (!nameInput) {
+                showToast("請輸入班級與姓名再開始喔！", false);
+                return;
+            }
+            gameState.username = nameInput;
+            gameState.score = 0;
+            gameState.currentRecipeIdx = 0;
+            
+            enterRecipePreviewStage();
+        }
+
+        // ACTION: Load Stage Preview
+        function enterRecipePreviewStage() {
+            const currentRecipe = RECIPES[gameState.currentRecipeIdx];
+            
+            // Set Titles
+            document.getElementById('preview-stage-num').innerText = `MOCKTAIL #${gameState.currentRecipeIdx + 1}`;
+            document.getElementById('preview-cocktail-name').innerText = currentRecipe.name;
+            document.getElementById('preview-cocktail-zh').innerText = currentRecipe.zhName;
+            
+            // Set Ingredients lists
+            const listContainer = document.getElementById('preview-ingredients-list');
+            listContainer.innerHTML = '';
+            
+            currentRecipe.ingredients.forEach(ing => {
+                const itemBtn = document.createElement('button');
+                itemBtn.className = "glass-panel flex items-center justify-between p-2.5 rounded-xl border border-slate-700/60 hover:border-indigo-500/50 transition-all text-left active-scale group";
+                itemBtn.onclick = () => {
+                    playSound('tap');
+                    speakWord(ing.en);
+                };
+                itemBtn.innerHTML = `
+                    <div class="truncate">
+                        <span class="block text-xs font-black text-white group-hover:text-indigo-300 transition-colors truncate">${ing.en}</span>
+                        <span class="block text-[10px] text-slate-400 truncate">${ing.zh}</span>
+                    </div>
+                    <i data-lucide="volume-1" class="w-3.5 h-3.5 text-slate-500 group-hover:text-indigo-400 flex-shrink-0 ml-1"></i>
+                `;
+                listContainer.appendChild(itemBtn);
+            });
+            lucide.createIcons();
+            
+            showScreen('screen-preview');
+        }
+
+        // ACTION: Enter Listening test
+        function startListeningTest() {
+            playSound('tap');
+            const currentRecipe = RECIPES[gameState.currentRecipeIdx];
+            
+            // Select 3 random ingredients to test on the listening stage
+            const shuffledIngs = [...currentRecipe.ingredients].sort(() => 0.5 - Math.random());
+            gameState.listeningTargets = shuffledIngs.slice(0, 3);
+            gameState.currentListeningIdx = 0;
+            
+            setupListeningQuestion();
+            showScreen('screen-listening');
+        }
+
+        // Build options for current target ingredient in listening stage
+        function setupListeningQuestion() {
+            const currentRecipe = RECIPES[gameState.currentRecipeIdx];
+            const targetIng = gameState.listeningTargets[gameState.currentListeningIdx];
+            
+            document.getElementById('listen-counter').innerText = `(進度：${gameState.currentListeningIdx + 1} / 3)`;
+
+            // Get random distractors
+            let pool = ALL_DISTRACTORS.filter(d => !currentRecipe.ingredients.some(ri => ri.en.toLowerCase() === d.toLowerCase()));
+            // also can add other ingredients of current recipe as distractors (except the target)
+            const otherIngsOfRecipe = currentRecipe.ingredients.filter(ing => ing.en !== targetIng.en).map(ing => ing.en);
+            
+            let poolMapped = pool.map(d => ({ en: d, zh: getDistractorZh(d) }));
+            let otherRecipeMapped = currentRecipe.ingredients.filter(ing => ing.en !== targetIng.en);
+            
+            let allOptionPool = [...poolMapped, ...otherRecipeMapped].sort(() => 0.5 - Math.random());
+            
+            // Keep 3 distractors, add our target
+            let selectedOptions = allOptionPool.slice(0, 3);
+            selectedOptions.push(targetIng);
+            
+            // Shuffle final 4 choices
+            selectedOptions.sort(() => 0.5 - Math.random());
+            
+            // Render options
+            const optionsContainer = document.getElementById('listening-options');
+            optionsContainer.innerHTML = '';
+            
+            selectedOptions.forEach((opt, idx) => {
+                const optBtn = document.createElement('button');
+                optBtn.className = "w-full py-3.5 px-5 glass-panel border border-slate-700 hover:border-indigo-500/70 text-left rounded-2xl transition-all duration-150 active-scale flex items-center justify-between group";
+                optBtn.onclick = () => selectListeningAnswer(opt, optBtn);
+                optBtn.innerHTML = `
+                    <div class="flex items-center space-x-3.5">
+                        <span class="w-7 h-7 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs flex items-center justify-center font-extrabold group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+                            ${String.fromCharCode(65 + idx)}
+                        </span>
+                        <div>
+                            <span class="block text-sm font-extrabold text-white tracking-wide">${opt.en}</span>
+                            <span class="block text-xs text-slate-400">${opt.zh}</span>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500 group-hover:text-indigo-400 group-hover:translate-x-1 transition-all"></i>
+                `;
+                optionsContainer.appendChild(optBtn);
+            });
+            lucide.createIcons();
+            
+            // Auto play speech first time
+            setTimeout(() => {
+                speakCurrentTargetIngredient();
+            }, 300);
+        }
+
+        // Helper translated values for fallback distractors
+        function getDistractorZh(enName) {
+            const mapper = {
+                "Whiskey": "威士忌", "Tonic water": "通寧水", "Milk tea": "奶茶", "Yogurt": "優格", 
+                "Salt": "鹽巴", "Cinnamon": "肉桂", "Grapefruit juice": "葡萄柚汁", "Coconut flakes": "椰子絲", 
+                "Chocolate sauce": "巧克力醬", "Rose syrup": "玫瑰糖漿", "Matcha powder": "抹茶粉", 
+                "Ginger slice": "薑片", "Ice cream": "冰淇淋"
+            };
+            return mapper[enName] || "配料";
+        }
+
+        function speakCurrentTargetIngredient() {
+            const targetIng = gameState.listeningTargets[gameState.currentListeningIdx];
+            speakWord(targetIng.en);
+        }
+
+        // Check if selection is correct
+        function selectListeningAnswer(selectedOpt, elementNode) {
+            const targetIng = gameState.listeningTargets[gameState.currentListeningIdx];
+            
+            if (selectedOpt.en === targetIng.en) {
+                // Correct!
+                playSound('success');
+                gameState.score += 15;
+                showToast("Excellent! 答對了！+15分", true);
+                
+                // Success highlight effect on button
+                elementNode.classList.remove('border-slate-700', 'hover:border-indigo-500/70');
+                elementNode.classList.add('border-emerald-500', 'bg-emerald-500/10');
+                
+                setTimeout(() => {
+                    nextListeningQuestion();
+                }, 1000);
+            } else {
+                // Wrong
+                playSound('fail');
+                showToast("Oops! 再聽一次看看！", false);
+                elementNode.classList.add('border-rose-500', 'bg-rose-500/10');
+                setTimeout(() => {
+                    elementNode.classList.remove('border-rose-500', 'bg-rose-500/10');
+                }, 1000);
+            }
+        }
+
+        function nextListeningQuestion() {
+            if (gameState.currentListeningIdx < 2) {
+                gameState.currentListeningIdx++;
+                setupListeningQuestion();
+            } else {
+                // Done Stage 1, go to Stage 2 (Sorting steps)
+                enterStepsSortingStage();
+            }
+        }
+
+        // --- STAGE 2: DRAG & DROP STEPS SORT ---
+        let dragSrcEl = null;
+
+        function enterStepsSortingStage() {
+            showScreen('screen-sorting');
+            setupStepsSorting();
+        }
+
+        // Listen step demo audio loop
+        function speakRecipeStepsDemo() {
+            playSound('tap');
+            const currentRecipe = RECIPES[gameState.currentRecipeIdx];
+            let fullStepsText = currentRecipe.steps.map((s, idx) => `Step ${idx+1}: ${s.text}`).join(". ");
+            speakWord(fullStepsText);
+        }
+
+        // Construct Drag and drop items
+        function setupStepsSorting() {
+            const currentRecipe = RECIPES[gameState.currentRecipeIdx];
+            
+            // Clone steps and shuffle them
+            let stepsWithOriginalIndices = currentRecipe.steps.map((step, idx) => ({
+                text: step.text,
+                zh: step.zh,
+                origIdx: idx
+            }));
+            
+            // Keep shuffling until it's not in order
+            let shuffledSteps = [];
+            let inOrder = true;
+            while (inOrder) {
+                shuffledSteps = [...stepsWithOriginalIndices].sort(() => 0.5 - Math.random());
+                inOrder = shuffledSteps.every((val, index) => val.origIdx === index);
+            }
+
+            const listContainer = document.getElementById('steps-sortable-list');
+            listContainer.innerHTML = '';
+            
+            shuffledSteps.forEach((step, index) => {
+                const item = document.createElement('div');
+                item.className = "sortable-item glass-panel p-3.5 rounded-2xl border border-slate-700/60 flex items-center justify-between cursor-grab active:cursor-grabbing transition-transform duration-150 active:scale-[0.98]";
+                item.draggable = true;
+                item.dataset.origIdx = step.origIdx;
+                
+                item.innerHTML = `
+                    <div class="flex items-center space-x-3 truncate">
+                        <!-- Left indicator number (will dynamically update on render) -->
+                        <span class="step-badge w-6 h-6 rounded-lg bg-violet-500/10 text-violet-400 border border-violet-500/20 text-xs font-black flex items-center justify-center flex-shrink-0">
+                            ${index + 1}
+                        </span>
+                        <div class="truncate">
+                            <span class="block text-sm font-extrabold text-white tracking-wide truncate">${step.text}</span>
+                            <span class="block text-xs text-slate-400 truncate">${step.zh}</span>
+                        </div>
+                    </div>
+                    <!-- Drag handle icon and Audio button container -->
+                    <div class="flex items-center space-x-2">
+                        <button onclick="event.stopPropagation(); playSound('tap'); speakWord('${step.text}')" class="p-1.5 bg-slate-800 rounded-lg hover:text-indigo-400 active-scale text-slate-500">
+                            <i data-lucide="volume-1" class="w-4 h-4"></i>
+                        </button>
+                        <i data-lucide="grip-vertical" class="w-5 h-5 text-slate-600 drag-handle"></i>
+                    </div>
+                `;
+                
+                // Add Drag & Drop Event Listeners
+                item.addEventListener('dragstart', handleDragStart, false);
+                item.addEventListener('dragover', handleDragOver, false);
+                item.addEventListener('drop', handleDrop, false);
+                item.addEventListener('dragend', handleDragEnd, false);
+                
+                // Touch support for mobile devices
+                setupTouchEvents(item);
+
+                listContainer.appendChild(item);
+            });
+            lucide.createIcons();
+        }
+
+        // Standard HTML5 Drag and Drop Handlers
+        function handleDragStart(e) {
+            this.style.opacity = '0.4';
+            dragSrcEl = this;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/html', this.innerHTML);
+            e.dataTransfer.setData('origIdx', this.dataset.origIdx);
+        }
+
+        function handleDragOver(e) {
+            if (e.preventDefault) {
+                e.preventDefault();
+            }
+            e.dataTransfer.dropEffect = 'move';
+            return false;
+        }
+
+        function handleDrop(e) {
+            if (e.stopPropagation) {
+                e.stopPropagation();
+            }
+            if (dragSrcEl !== this) {
+                // Swap inner HTML
+                const tempHTML = this.innerHTML;
+                const tempOrigIdx = this.dataset.origIdx;
+                
+                this.innerHTML = dragSrcEl.innerHTML;
+                this.dataset.origIdx = dragSrcEl.dataset.origIdx;
+                
+                dragSrcEl.innerHTML = tempHTML;
+                dragSrcEl.dataset.origIdx = tempOrigIdx;
+                
+                updateStepBadges();
+                playSound('tap');
+            }
+            return false;
+        }
+
+        function handleDragEnd(e) {
+            this.style.opacity = '1';
+        }
+
+        // Helper: Touch drag emulation for Mobile devices
+        function setupTouchEvents(el) {
+            let startY = 0;
+            let currentEl = null;
+            let placeholder = null;
+
+            el.addEventListener('touchstart', function(e) {
+                startY = e.touches[0].clientY;
+                currentEl = this;
+                currentEl.classList.add('scale-105', 'shadow-2xl', 'border-violet-500/70', 'bg-slate-800');
+                
+                // Create a visual placeholder element where we started
+                placeholder = document.createElement('div');
+                placeholder.className = 'sortable-placeholder';
+                placeholder.style.height = `${currentEl.offsetHeight}px`;
+            }, { passive: true });
+
+            el.addEventListener('touchmove', function(e) {
+                if (!currentEl) return;
+                e.preventDefault(); // Prevents page scroll while sorting
+                
+                const clientY = e.touches[0].clientY;
+                const parent = currentEl.parentNode;
+                const siblings = Array.from(parent.children).filter(child => child !== currentEl);
+                
+                // Find node we are hovering over
+                const nextSibling = siblings.find(sibling => {
+                    const rect = sibling.getBoundingClientRect();
+                    return clientY < rect.top + rect.height / 2;
+                });
+                
+                if (nextSibling) {
+                    parent.insertBefore(placeholder, nextSibling);
+                } else {
+                    parent.appendChild(placeholder);
+                }
+            }, { passive: false });
+
+            el.addEventListener('touchend', function(e) {
+                if (!currentEl) return;
+                currentEl.classList.remove('scale-105', 'shadow-2xl', 'border-violet-500/70', 'bg-slate-800');
+                
+                const parent = currentEl.parentNode;
+                if (placeholder && placeholder.parentNode) {
+                    parent.insertBefore(currentEl, placeholder);
+                    placeholder.parentNode.removeChild(placeholder);
+                }
+                
+                updateStepBadges();
+                playSound('tap');
+                
+                currentEl = null;
+                placeholder = null;
+            });
+        }
+
+        // Re-align UI step badge numbers (1, 2, 3...) based on actual DOM ordering
+        function updateStepBadges() {
+            const listItems = document.querySelectorAll('#steps-sortable-list .sortable-item');
+            listItems.forEach((item, idx) => {
+                const badge = item.querySelector('.step-badge');
+                if (badge) badge.innerText = idx + 1;
+            });
+        }
+
+        // Check if steps are sorted correctly
+        function submitStepsOrdering() {
+            const listItems = document.querySelectorAll('#steps-sortable-list .sortable-item');
+            let sortedCorrectly = true;
+            
+            listItems.forEach((item, idx) => {
+                const origIdx = parseInt(item.dataset.origIdx);
+                if (origIdx !== idx) {
+                    sortedCorrectly = false;
+                }
+            });
+
+            if (sortedCorrectly) {
+                // Correctly Sorted! Trigger Anim interstitial
+                gameState.score += 55;
+                triggerAnimationStage();
+            } else {
+                // Incorrect ordering
+                playSound('fail');
+                showToast("步驟順序有些錯誤，再試試看！", false);
+                
+                // Shakes the list
+                const list = document.getElementById('steps-sortable-list');
+                list.classList.add('animate-shake');
+                setTimeout(() => {
+                    list.classList.remove('animate-shake');
+                }, 600);
+            }
+        }
+
+        // Trigger loading intermediate shaker anim screen
+        function triggerAnimationStage() {
+            showScreen('screen-animation');
+            
+            const isShaker = RECIPES[gameState.currentRecipeIdx].steps.some(s => s.text.toLowerCase().includes('shake'));
+            const animTitle = document.getElementById('animation-title');
+            const animSub = document.getElementById('animation-sub');
+            const cup = document.getElementById('animation-cup');
+            
+            if (isShaker) {
+                animTitle.innerText = "用力的搖晃雪克杯！";
+                animSub.innerText = "Shaking it! 正在均勻混合配方...";
+                cup.innerHTML = `<i data-lucide="milk" class="w-16 h-16 text-indigo-400"></i>`;
+                cup.classList.add('animate-shake');
+                
+                // Sound looping
+                let count = 0;
+                let shakerInterval = setInterval(() => {
+                    playSound('shake');
+                    count++;
+                    if (count >= 4) clearInterval(shakerInterval);
+                }, 400);
+            } else {
+                animTitle.innerText = "正在倒入玻璃杯中...";
+                animSub.innerText = "Pouring! 完美的漸層即將呈現...";
+                cup.innerHTML = `<i data-lucide="glass-water" class="w-16 h-16 text-emerald-400"></i>`;
+                cup.classList.add('animate-bounce');
+                
+                setTimeout(() => { playSound('pour'); }, 100);
+                setTimeout(() => { playSound('pour'); }, 500);
+            }
+            lucide.createIcons();
+
+            // Settle and jump to next mocktail
+            setTimeout(() => {
+                cup.className = "w-24 h-24 text-indigo-400 flex items-center justify-center bg-indigo-500/10 rounded-full border-2 border-indigo-400/30";
+                playSound('success');
+                showToast("Perfect! 順利調配出一杯 " + RECIPES[gameState.currentRecipeIdx].name, true);
+                
+                setTimeout(() => {
+                    nextMocktailStage();
+                }, 1000);
+            }, 2000);
+        }
+
+        function nextMocktailStage() {
+            if (gameState.currentRecipeIdx < 9) { // 10 Mocktails total (0 to 9)
+                gameState.currentRecipeIdx++;
+                enterRecipePreviewStage();
+            } else {
+                // Finished all 10 mocktails! Show GameOver Screen
+                triggerGameOver();
+            }
+        }
+
+        // End of game screen
+        function triggerGameOver() {
+            showScreen('screen-gameover');
+            
+            document.getElementById('final-score-val').innerText = gameState.score;
+            document.getElementById('final-player-name').innerText = gameState.username;
+            
+            // Full points is 15 * 3 + 55 = 100 points per Mocktail. Max 1000 points.
+            document.getElementById('final-stats').innerText = `${gameState.score} / 1000 分`;
+            
+            // Grade assessment based on score
+            let ranking = "實習助理手 ☕";
+            let colorClass = "text-slate-400";
+            if (gameState.score >= 950) {
+                ranking = "神級調酒大師 ⭐⭐⭐";
+                colorClass = "text-emerald-400 font-extrabold";
+            } else if (gameState.score >= 800) {
+                ranking = "資深吧檯店長 ⭐⭐";
+                colorClass = "text-indigo-400 font-bold";
+            } else if (gameState.score >= 600) {
+                ranking = "合格專業調酒師 ⭐";
+                colorClass = "text-yellow-400";
+            }
+            
+            const rankNode = document.getElementById('final-ranking');
+            rankNode.innerText = ranking;
+            rankNode.className = `font-bold ${colorClass}`;
+        }
+
+        function resetGame() {
+            playSound('tap');
+            document.getElementById('input-username').value = '';
+            showScreen('screen-welcome');
+        }
+    </script>
+</body>
+</html>
